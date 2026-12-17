@@ -7,12 +7,12 @@
 <link href="../lib/bootstrap.min.css" rel="stylesheet">
 <link href="../lib/dataTables.bootstrap5.min.css" rel="stylesheet">
 </head>
-<body class="bg-body-tertiary">
-<nav class="navbar navbar-dark bg-primary d-print-none"><div class="container-fluid">
-  <a class="navbar-brand fw-bold" href="../index.html">Car Rental System</a>
+<body class="bg-body-secondary">
+<nav class="navbar navbar-dark bg-black border-bottom border-warning border-3 d-print-none"><div class="container-fluid">
+  <a class="navbar-brand fw-bold text-warning" href="../index.html">Car Rental System</a>
   <div class="d-flex gap-2">
-    <button class="btn btn-outline-light btn-sm" id="theme">Dark mode</button>
-    <?php if (session_admin()): ?><form method="post" action="logout.php"><input type="hidden" name="csrf" value="<?= e(csrf()) ?>"><button class="btn btn-light btn-sm">Logout</button></form><?php endif ?>
+    <button class="btn btn-outline-warning btn-sm" id="theme">Dark mode</button>
+    <?php if (session_admin()): ?><form method="post" action="logout.php"><input type="hidden" name="csrf" value="<?= e(csrf()) ?>"><button class="btn btn-warning btn-sm">Logout</button></form><?php endif ?>
   </div>
 </div></nav>
 <script>
