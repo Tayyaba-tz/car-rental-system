@@ -1,6 +1,6 @@
 # Car Rental System
 PHP, Bootstrap 5, jQuery DataTables. PostgreSQL (Neon) on Vercel, MySQL on XAMPP. Libraries are in `lib/`.
-Cars are added in the admin dashboard (with their images) and shown on the landing page.
+Four default cars use `images/car1.webp` to `car4.webp`. All cars are managed in the admin dashboard. On an existing database, run `database/default_cars.sql` once.
 
 ## XAMPP
 1. Create the database `car_rental` and import `database/database.sql`.
