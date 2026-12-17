@@ -1,72 +1,61 @@
 <?php
 require_once __DIR__ . '/database.php';
-
-// Sessions live in MySQL because serverless instances do not share files.
-class DbSession implements SessionHandlerInterface {
-  public function open($p, $n): bool { return true; }
-  public function close(): bool { return true; }
-  public function read($id): string {
-    $s = db()->prepare('SELECT data FROM sessions WHERE id=? AND expires > ?');
-    $s->execute([$id, time()]);
-    return (string) $s->fetchColumn();
-  }
-  public function write($id, $data): bool {
-    $this->destroy($id);
-    return db()->prepare('INSERT INTO sessions (id,data,expires) VALUES (?,?,?)')->execute([$id, $data, time() + 7200]);
-  }
-  public function destroy($id): bool { return db()->prepare('DELETE FROM sessions WHERE id=?')->execute([$id]); }
-  public function gc($max): int|false {
-    $s = db()->prepare('DELETE FROM sessions WHERE expires < ?'); $s->execute([time()]); return $s->rowCount();
-  }
+function secret() {
+  $k = getenv('APP_SECRET');
+  if (!$k || strlen($k) < 32) { http_response_code(500); exit('Set APP_SECRET (32+ characters).'); }
+  return $k;
 }
-session_set_save_handler(new DbSession(), true);
-session_set_cookie_params(['httponly' => true, 'samesite' => 'Lax',
-  'secure' => ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https']);
-session_start();
-$_SESSION['csrf'] ??= bin2hex(random_bytes(32));
-
+function sign($v) { return hash_hmac('sha256', $v, secret()); }
+function set_auth($value, $expires) {
+  setcookie('auth', $value, ['expires' => $expires, 'path' => '/', 'secure' => true, 'httponly' => true, 'samesite' => 'Lax']);
+}
+function session_admin() {   // cookie: id.expiry.signature
+  $p = explode('.', $_COOKIE['auth'] ?? '');
+  if (count($p) !== 3 || !hash_equals(sign("$p[0].$p[1]"), $p[2]) || (int) $p[1] < time()) return 0;
+  return (int) $p[0];
+}
+function csrf() { return sign('csrf' . ($_COOKIE['auth'] ?? '')); }
+function csrf_ok() { return hash_equals(csrf(), $_POST['csrf'] ?? $_SERVER['HTTP_X_CSRF_TOKEN'] ?? ''); }
 function e($v) { return htmlspecialchars((string) $v, ENT_QUOTES); }
-function csrf_ok() { return hash_equals($_SESSION['csrf'], $_POST['csrf'] ?? $_SERVER['HTTP_X_CSRF_TOKEN'] ?? ''); }
-function json_out($data, $code = 200) { http_response_code($code); header('Content-Type: application/json'); echo json_encode($data); exit; }
-function require_admin($api = false) {
-  if (!empty($_SESSION['admin_id'])) return;
-  if ($api) json_out(['message' => 'Please log in again.'], 401);
-  header('Location: login.php'); exit;
+function json_out($d, $code = 200) { http_response_code($code); header('Content-Type: application/json'); echo json_encode($d); exit; }
+function require_api($post = false) {
+  if (!session_admin()) json_out(['message' => 'Please log in again.'], 401);
+  if ($post && ($_SERVER['REQUEST_METHOD'] !== 'POST' || !csrf_ok())) json_out(['message' => 'Invalid request. Reload the page.'], 403);
 }
-function require_post_api() {
-  require_admin(true);
-  if ($_SERVER['REQUEST_METHOD'] !== 'POST' || !csrf_ok()) json_out(['message' => 'Invalid request. Reload the page.'], 403);
-}
-const FIELDS = ['rental_code','car_id','customer_name','phone','email','start_date','return_date','daily_rate','deposit','deposit_status','deduction','rental_status','damages','notes'];
+const FIELDS = ['car_name','registration_no','category','model_year','transmission','seats','daily_rate','deposit','status','damages'];
+const LABELS = ['Car name','Registration no','Category','Model year','Transmission','Seats','Daily rate (Rs)','Deposit (Rs)','Status','Damage checklist'];
+const SELECTS = ['category' => ['Hatchback','Sedan','SUV','Van'], 'transmission' => ['Manual','Automatic'],
+  'status' => ['Available','Rented - deposit held','Under maintenance']];
 const DAMAGES = ['Scratches','Dents','Glass','Tyres','Interior','Lights'];
-const DEPOSIT_STATUS = ['Held','Refunded','Partly refunded','Forfeited'];
-const RENTAL_STATUS = ['Booked','Out','Returned'];
+const LIST_SQL = 'SELECT id, car_name, registration_no, category, model_year, transmission, seats, daily_rate, deposit, status, damages, updated_at FROM cars';
 function bad($m) { json_out(['message' => $m], 422); }
-function rental_input() {
+function car_input() {
   $d = [];
-  foreach (FIELDS as $f) if ($f !== 'damages') $d[$f] = trim((string) ($_POST[$f] ?? ''));
-  foreach ($d as $f => $v) if (($v === '' && $f !== 'notes') || mb_strlen($v) > 255) bad("Check the field: $f");
-  $d['damages'] = implode(', ', array_intersect(DAMAGES, (array) ($_POST['damages'] ?? []))) ?: 'None';
-  if (!preg_match('/^[A-Za-z0-9-]{3,20}$/', $d['rental_code'])) bad('Rental code: 3-20 letters, numbers or hyphens.');
-  if (mb_strlen($d['customer_name']) > 100 || mb_strlen($d['email']) > 100) bad('Name or email is too long.');
-  if (!filter_var($d['email'], FILTER_VALIDATE_EMAIL)) bad('Invalid email.');
-  if (!preg_match('/^\+?[0-9 -]{7,20}$/', $d['phone'])) bad('Invalid phone number.');
-  foreach (['start_date', 'return_date'] as $f) {
-    $t = DateTime::createFromFormat('Y-m-d', $d[$f]);
-    if (!$t || $t->format('Y-m-d') !== $d[$f]) bad('Invalid date.');
+  foreach (FIELDS as $f) if ($f !== 'damages') {
+    $v = $_POST[$f] ?? '';
+    if (!is_string($v) || ($v = trim($v)) === '' || mb_strlen($v) > 100) bad('Check the field: ' . str_replace('_', ' ', $f));
+    $d[$f] = $v;
   }
-  if ($d['return_date'] < $d['start_date']) bad('Return date cannot be before the start date.');
-  foreach (['daily_rate', 'deposit', 'deduction'] as $f) if (!preg_match('/^\d{1,7}$/', $d[$f])) bad('Amounts must be whole rupees.');
-  if ((int) $d['deduction'] > (int) $d['deposit']) bad('Deduction cannot exceed the deposit.');
-  if (!in_array($d['deposit_status'], DEPOSIT_STATUS, true) || !in_array($d['rental_status'], RENTAL_STATUS, true)) bad('Select a valid status.');
-  $s = db()->prepare('SELECT COUNT(*) FROM cars WHERE id=?'); $s->execute([(int) $d['car_id']]);
-  if (!$s->fetchColumn()) bad('Select a car.');
+  $d['damages'] = implode(', ', array_intersect(DAMAGES, (array) ($_POST['damages'] ?? []))) ?: 'None';
+  if (!preg_match('/^[A-Za-z0-9 -]{3,20}$/', $d['registration_no'])) bad('Registration no: 3-20 letters, numbers, spaces or hyphens.');
+  foreach (['model_year' => [1990, date('Y') + 1], 'seats' => [2, 15], 'daily_rate' => [1, 9999999], 'deposit' => [0, 9999999]] as $f => [$min, $max])
+    if (!ctype_digit($d[$f]) || $d[$f] < $min || $d[$f] > $max) bad('Check the number: ' . str_replace('_', ' ', $f));
+  foreach (SELECTS as $f => $options) if (!in_array($d[$f], $options, true)) bad("Select a valid $f.");
   return array_merge(array_flip(FIELDS), $d);
 }
-function save_rental($sql, $params) {
-  try { db()->prepare($sql)->execute($params); }
+function image_input($required) {   // [base64, mime] or null
+  $f = $_FILES['image'] ?? null;
+  if (!$f || $f['error'] === UPLOAD_ERR_NO_FILE) { if ($required) bad('Choose an image.'); return null; }
+  if ($f['error'] !== UPLOAD_ERR_OK || $f['size'] > 500 * 1024) bad('Image must be under 500 KB.');
+  $bytes = file_get_contents($f['tmp_name']);
+  $info = getimagesizefromstring($bytes);
+  if (!$info || !in_array($info['mime'], ['image/jpeg','image/png','image/webp'], true)) bad('Use a JPG, PNG or WebP image.');
+  return [base64_encode($bytes), $info['mime']];
+}
+function run($sql, $params = []) {
+  try { $s = db()->prepare($sql); $s->execute($params); return $s; }
   catch (PDOException $e) {
-    if (str_starts_with((string) $e->getCode(), '23')) json_out(['message' => 'That rental code already exists.'], 409);
+    if (str_starts_with((string) $e->getCode(), '23')) json_out(['message' => 'That registration number already exists.'], 409);
     error_log($e->getMessage()); json_out(['message' => 'Database error.'], 500);
   }
 }

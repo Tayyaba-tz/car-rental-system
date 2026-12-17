@@ -1,25 +1,17 @@
 # Car Rental System
-Admin CRUD app for car rentals, with deposit tracking and damage checklists.
+PHP, Bootstrap 5, jQuery DataTables. PostgreSQL (Neon) on Vercel, MySQL on XAMPP. Libraries are in `lib/`.
+Cars are added in the admin dashboard (with their images) and shown on the landing page.
 
-**Technologies:** HTML5, Bootstrap 5, jQuery, DataTables, PHP 8, MySQL (local), PostgreSQL on Neon (hosted). No custom CSS.
+## XAMPP
+1. Create the database `car_rental` and import `database/database.sql`.
+2. Copy `.htaccess.example` to `.htaccess` and set your own `APP_SECRET`.
+3. Create the admin (below), then open http://localhost/cit331/car-rental-system/
 
-**Requirements:** XAMPP (PHP 8.0+); for hosting, Vercel and Neon accounts.
+## Create the admin account
+In a terminal in the project folder run `C:\xampp\php\php.exe php/make_admin.php`,
+then run the printed INSERT in phpMyAdmin (local) or Neon's SQL Editor (live).
 
-**Car images:** add `car1.webp` to `car4.webp` in `images/`. Car names and rates on the landing page are in `index.html`; the dashboard list comes from the `cars` table.
-
-## Run with XAMPP (MySQL)
-1. Copy the folder into `htdocs` and start Apache and MySQL.
-2. In phpMyAdmin create `car_rental`, select it and import `database/database.sql`.
-3. Visit http://localhost/car-rental-system/
-
-## Deploy on Vercel with Neon
-1. In Neon create a project, open the SQL Editor and run `database/neon.sql`.
-2. Copy the connection string (Connect button).
-3. Push the folder, including images, to GitHub and import it in Vercel (preset: Other).
-4. Add the environment variable `DATABASE_URL` with that string, then deploy.
-
-`php/router.php` routes requests through the community runtime `vercel-php`. Sessions are stored in the database.
-
-## Test login
-Username `admin` (or `admin@example.com`), password `Admin@123`.
-Change it before sharing a public link.
+## Vercel
+1. Run `database/neon.sql` in Neon's SQL Editor and create the admin.
+2. Push to GitHub, import in Vercel, and set `DATABASE_URL` and `APP_SECRET`.
+3. Deploy.

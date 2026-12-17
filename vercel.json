@@ -2,11 +2,13 @@
   "builds": [
     { "src": "php/router.php", "use": "vercel-php@0.8.0" },
     { "src": "index.html", "use": "@vercel/static" },
+    { "src": "lib/**", "use": "@vercel/static" },
     { "src": "images/**", "use": "@vercel/static" }
   ],
   "routes": [
     { "src": "/", "dest": "/index.html" },
     { "src": "/index.html", "dest": "/index.html" },
+    { "src": "/lib/(.*)", "dest": "/lib/$1" },
     { "src": "/images/(.*)", "dest": "/images/$1" },
     { "src": "/php/(.*)", "dest": "/php/router.php" }
   ]

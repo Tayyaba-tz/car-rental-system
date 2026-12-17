@@ -1,81 +1,142 @@
 <?php
 require_once __DIR__ . '/auth.php';
-require_admin();
+if (!session_admin()) { header('Location: login.php'); exit; }
 $title = 'Dashboard'; require __DIR__ . '/header.php';
-$labels = ['Rental code','Car','Customer','Phone','Email','Start','Return','Daily rate','Deposit','Deposit status','Deduction','Rental status','Damage checklist','Notes'];
-$types = ['email'=>'email','phone'=>'tel','start_date'=>'date','return_date'=>'date','daily_rate'=>'number','deposit'=>'number','deduction'=>'number'];
-$cars = db()->query('SELECT id, name FROM cars ORDER BY name')->fetchAll(PDO::FETCH_KEY_PAIR);
-$select = ['car_id'=>$cars, 'deposit_status'=>array_combine(DEPOSIT_STATUS, DEPOSIT_STATUS), 'rental_status'=>array_combine(RENTAL_STATUS, RENTAL_STATUS)];
+$types = ['model_year'=>'number','seats'=>'number','daily_rate'=>'number','deposit'=>'number'];
 ?>
 <main class="container-fluid p-4">
-  <h1 class="h3">Dashboard</h1>
-  <div class="row g-3 mb-4"><?php foreach (['total'=>'Total rentals','out'=>'Cars out now','held'=>'Deposits held (Rs)'] as $id => $l): ?>
-    <div class="col-sm-4 col-lg-3"><div class="card text-bg-primary"><div class="card-body"><div><?= $l ?></div><div class="display-6" id="<?= $id ?>">0</div></div></div></div><?php endforeach ?></div>
-  <div class="card" id="rentals"><div class="card-header d-flex justify-content-between align-items-center"><h2 class="h5 mb-0">Manage rentals</h2><button class="btn btn-success" id="add">Add Rental</button></div>
-    <div class="card-body"><div class="table-responsive"><table id="table" class="table table-striped table-hover text-nowrap w-100">
-      <thead><tr><?php foreach ($labels as $l): ?><th><?= e($l) ?></th><?php endforeach ?><th>Actions</th></tr></thead></table></div></div></div>
+  <div class="row g-3 mb-3 d-print-none"><?php foreach (['total'=>'Total cars','free'=>'Available','out'=>'Rented','held'=>'Deposits held (Rs)'] as $id => $l): ?>
+    <div class="col-6 col-lg-3"><div class="card text-bg-primary"><div class="card-body"><div><?= $l ?></div><div class="h2 mb-0" id="<?= $id ?>">0</div></div></div></div><?php endforeach ?></div>
+  <div class="d-flex flex-wrap gap-2 mb-3 d-print-none">
+    <button class="btn btn-success" id="add">Add car</button>
+    <button class="btn btn-outline-secondary" id="csv">Export CSV</button>
+    <button class="btn btn-outline-secondary" id="print">Print</button>
+    <select class="form-select w-auto ms-auto" id="filter" aria-label="Filter by status"><option value="">All statuses</option><?php foreach (SELECTS['status'] as $s): ?><option><?= $s ?></option><?php endforeach ?></select>
+  </div>
+  <div class="table-responsive"><table id="table" class="table table-striped table-hover align-middle w-100">
+    <thead><tr><th>Image</th><?php foreach (LABELS as $l): ?><th><?= $l ?></th><?php endforeach ?><th class="d-print-none">Actions</th></tr></thead></table></div>
 </main>
-<div class="modal fade" id="modal" tabindex="-1"><div class="modal-dialog modal-lg"><form class="modal-content" id="form">
-  <div class="modal-header"><h2 class="modal-title h5" id="heading"></h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
-  <div class="modal-body"><div id="formError" class="alert alert-danger d-none"></div><input type="hidden" name="id"><div class="row g-3">
+
+<div class="modal fade" id="edit" tabindex="-1"><div class="modal-dialog modal-lg modal-dialog-scrollable"><div class="modal-content">
+  <div class="modal-header"><h2 class="modal-title h5" id="heading"></h2><button class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+  <div class="modal-body"><div id="error" class="alert alert-danger d-none"></div>
+    <form id="form" class="row g-3"><input type="hidden" name="id">
     <?php foreach (FIELDS as $i => $f): ?>
-      <div class="<?= $f === 'damages' || $f === 'notes' ? 'col-12' : 'col-md-6' ?>"><label class="form-label" for="<?= $f ?>"><?= e($labels[$i]) ?></label>
-      <?php if ($f === 'damages'): ?><div><?php foreach (DAMAGES as $x): ?><div class="form-check form-check-inline"><input class="form-check-input" type="checkbox" name="damages[]" value="<?= $x ?>" id="d<?= $x ?>"><label class="form-check-label" for="d<?= $x ?>"><?= $x ?></label></div><?php endforeach ?></div>
-      <?php elseif (isset($select[$f])): ?><select class="form-select" id="<?= $f ?>" name="<?= $f ?>" required><option value="">Select</option><?php foreach ($select[$f] as $v => $o): ?><option value="<?= e($v) ?>"><?= e($o) ?></option><?php endforeach ?></select>
-      <?php else: ?><input class="form-control" id="<?= $f ?>" name="<?= $f ?>" type="<?= $types[$f] ?? 'text' ?>" min="0" maxlength="255" <?= $f === 'notes' ? '' : 'required' ?>><?php endif ?></div>
+      <div class="<?= $f === 'damages' ? 'col-12' : 'col-md-6' ?>"><label class="form-label" for="<?= $f ?>"><?= LABELS[$i] ?></label>
+      <?php if ($f === 'damages'): ?><div><?php foreach (DAMAGES as $x): ?><label class="form-check form-check-inline"><input class="form-check-input" type="checkbox" name="damages[]" value="<?= $x ?>"> <?= $x ?></label><?php endforeach ?></div>
+      <?php elseif (isset(SELECTS[$f])): ?><select class="form-select" id="<?= $f ?>" name="<?= $f ?>" required><?php foreach (SELECTS[$f] as $s): ?><option><?= $s ?></option><?php endforeach ?></select>
+      <?php else: ?><input class="form-control" id="<?= $f ?>" name="<?= $f ?>" type="<?= $types[$f] ?? 'text' ?>" min="0" maxlength="100" required><?php endif ?></div>
     <?php endforeach ?>
-  </div></div>
-  <div class="modal-footer"><button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button><button class="btn btn-primary" id="save">Save rental</button></div>
-</form></div></div>
+      <div class="col-12"><label class="form-label" for="image">Image (JPG, PNG or WebP)</label><input class="form-control" type="file" id="image" accept="image/jpeg,image/png,image/webp">
+        <img id="preview" class="img-thumbnail mt-2 d-none" width="240" alt="Preview"></div>
+    </form></div>
+  <div class="modal-footer"><button class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button><button class="btn btn-primary" id="save" form="form">Save car</button></div>
+</div></div></div>
+
+<div class="modal fade" id="view" tabindex="-1"><div class="modal-dialog modal-lg"><div class="modal-content">
+  <div class="modal-header"><h2 class="modal-title h5">Car</h2><button class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+  <div class="modal-body"><img id="large" class="img-fluid rounded d-block mx-auto mb-3" alt="Car"><dl class="row mb-0" id="details"></dl></div>
+</div></div></div>
 <div class="toast-container position-fixed bottom-0 end-0 p-3"><div class="toast" id="toast"><div class="toast-body" id="message"></div></div></div>
-<script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-<script src="https://cdn.datatables.net/1.13.8/js/jquery.dataTables.min.js"></script>
-<script src="https://cdn.datatables.net/1.13.8/js/dataTables.bootstrap5.min.js"></script>
+
+<script src="../lib/jquery.min.js"></script>
+<script src="../lib/bootstrap.bundle.min.js"></script>
+<script src="../lib/jquery.dataTables.min.js"></script>
+<script src="../lib/dataTables.bootstrap5.min.js"></script>
 <script>
-const csrf = <?= json_encode($_SESSION['csrf']) ?>, fields = <?= json_encode(FIELDS) ?>;
-$.ajaxSetup({ headers: { 'X-CSRF-Token': csrf } });
-const modal = new bootstrap.Modal('#modal'), text = $.fn.dataTable.render.text();
-function toast(msg, ok) {
+const fields = <?= json_encode(FIELDS) ?>, labels = <?= json_encode(LABELS) ?>;
+$.ajaxSetup({ headers: { 'X-CSRF-Token': <?= json_encode(csrf()) ?> } });
+const editBox = new bootstrap.Modal('#edit'), viewBox = new bootstrap.Modal('#view'), text = $.fn.dataTable.render.text();
+let photo = null, resizing = false;
+const src = r => `image.php?id=${Number(r.id)}&v=${encodeURIComponent(r.updated_at)}`;
+function toast(m, ok) {
   $('#toast').removeClass('text-bg-success text-bg-danger').addClass(ok ? 'text-bg-success' : 'text-bg-danger');
-  $('#message').text(msg); bootstrap.Toast.getOrCreateInstance('#toast').show();
+  $('#message').text(m); bootstrap.Toast.getOrCreateInstance('#toast').show();
 }
 const fail = x => x.status === 401 ? location.href = 'login.php' : toast(x.responseJSON?.message || 'Server error.', false);
-$.fn.dataTable.ext.errMode = () => toast('Could not load rentals.', false);
+$.fn.dataTable.ext.errMode = () => toast('Could not load cars.', false);
 const table = $('#table').DataTable({
-  ajax: 'fetch_rentals.php', autoWidth: false, order: [],
-  columns: [...fields.map(f => ({ data: f === 'car_id' ? 'car_name' : f, render: text })), { data: 'id', orderable: false, searchable: false,
-    render: id => `<button class="btn btn-sm btn-warning edit" data-id="${Number(id)}">Edit</button> <button class="btn btn-sm btn-danger delete" data-id="${Number(id)}">Delete</button>` }]
+  ajax: 'fetch_cars.php', autoWidth: false, order: [], deferRender: true,
+  columns: [
+    { data: null, orderable: false, searchable: false, render: r => `<img src="${src(r)}" width="64" height="48" class="rounded object-fit-cover thumb" role="button" alt="View image">` },
+    ...fields.map(f => ({ data: f, render: text })),
+    { data: null, orderable: false, searchable: false, className: 'd-print-none text-nowrap', render: () =>
+      '<button class="btn btn-sm btn-info show">View</button> <button class="btn btn-sm btn-warning change">Edit</button> <button class="btn btn-sm btn-danger remove">Delete</button>' }]
 });
+const reload = () => table.ajax.reload(null, false);
 table.on('xhr', (e, s, json) => {
   if (!json) return;
-  $('#total').text(json.data.length);
-  $('#out').text(json.data.filter(r => r.rental_status === 'Out').length);
-  $('#held').text(json.data.filter(r => r.deposit_status === 'Held').reduce((n, r) => n + Number(r.deposit), 0).toLocaleString());
+  const d = json.data;
+  $('#total').text(d.length);
+  const rented = d.filter(r => r.status.startsWith('Rented'));
+  $('#free').text(d.filter(r => r.status === 'Available').length);
+  $('#out').text(rented.length);
+  $('#held').text(rented.reduce((n, r) => n + Number(r.deposit), 0).toLocaleString());
 });
-function open(title, row = {}) {
-  $('#form')[0].reset(); $('#formError').addClass('d-none'); $('#heading').text(title);
-  ['id', ...fields].filter(f => f !== 'damages').forEach(f => $(`#form [name=${f}]`).val(row[f] ?? (f === 'deduction' ? 0 : '')));
-  const marked = (row.damages || '').split(', ');
+$('#filter').on('change', function () {
+  table.column(fields.indexOf('status') + 1).search(this.value ? `^${this.value}$` : '', true, false).draw();
+});
+const rowOf = el => table.row($(el).closest('tr')).data();
+$('#table').on('click', '.thumb, .show', function () {
+  const r = rowOf(this);
+  $('#large').attr('src', src(r)); $('#details').empty();
+  fields.forEach((f, i) => $('#details').append($('<dt class="col-sm-4">').text(labels[i]), $('<dd class="col-sm-8">').text(r[f])));
+  viewBox.show();
+});
+function openForm(title, r) {
+  $('#form')[0].reset(); photo = null; $('#image').val(''); $('#error').addClass('d-none'); $('#heading').text(title);
+  $('#form [name=id]').val(r?.id ?? '');
+  $('#preview').toggleClass('d-none', !r); if (r) $('#preview').attr('src', src(r));
+  if (r) fields.filter(f => f !== 'damages').forEach(f => $(`#form [name=${f}]`).val(r[f]));
+  const marked = (r?.damages || '').split(', ');
   $('[name="damages[]"]').each(function () { this.checked = marked.includes(this.value); });
-  modal.show();
+  editBox.show();
 }
-$('#add').on('click', () => open('Add rental'));
-$('#table').on('click', '.edit', function () {
-  $.get('get_rental.php', { id: $(this).data('id') }).done(r => open('Edit rental', r)).fail(fail);
+$('#add').on('click', () => openForm('Add car'));
+$('#table').on('click', '.change', function () { $.get('get_car.php', { id: rowOf(this).id }).done(r => openForm('Edit car', r)).fail(fail); });
+$('#table').on('click', '.remove', function () {
+  if (confirm('Delete this car? This cannot be undone.'))
+    $.post('delete_car.php', { id: rowOf(this).id }).done(r => { toast(r.message, true); reload(); }).fail(fail);
 });
-$('#table').on('click', '.delete', function () {
-  if (!confirm('Delete this rental? This cannot be undone.')) return;
-  $.post('delete_rental.php', { id: $(this).data('id') }).done(r => { toast(r.message, true); table.ajax.reload(null, false); }).fail(fail);
+// Shrink the picture in the browser until it is under 500 KB.
+async function shrink(file) {
+  const img = await createImageBitmap(file), c = document.createElement('canvas');
+  for (let w = Math.min(img.width, 1280); w > 100; w *= 0.8) {
+    c.width = w; c.height = w * img.height / img.width;
+    const g = c.getContext('2d'); g.fillStyle = 'white'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+    const blob = await new Promise(done => c.toBlob(done, 'image/jpeg', 0.8));
+    if (blob.size <= 500 * 1024) return blob;
+  }
+  throw new Error('too large');
+}
+$('#image').on('change', async function () {
+  if (!this.files[0]) return;
+  resizing = true; photo = null;
+  try { photo = await shrink(this.files[0]); $('#preview').attr('src', URL.createObjectURL(photo)).removeClass('d-none'); }
+  catch { toast('That image could not be read.', false); this.value = ''; }
+  resizing = false;
 });
 $('#form').on('submit', function (e) {
   e.preventDefault();
-  const url = this.elements.id.value ? 'update_rental.php' : 'add_rental.php';
+  if (resizing) return toast('Still resizing the image. Try again.', false);
+  const data = new FormData(this), adding = !this.elements.id.value;
+  if (photo) data.append('image', photo, 'car.jpg');
   $('#save').prop('disabled', true);
-  $.post(url, $(this).serialize())
-    .done(r => { modal.hide(); toast(r.message, true); table.ajax.reload(null, false); })
-    .fail(x => x.status === 401 ? fail(x) : $('#formError').text(x.responseJSON?.message || 'Server error.').removeClass('d-none'))
+  $.ajax({ url: adding ? 'add_car.php' : 'update_car.php', method: 'POST', data, processData: false, contentType: false })
+    .done(r => { editBox.hide(); toast(r.message, true); reload(); })
+    .fail(x => x.status === 401 ? fail(x) : $('#error').text(x.responseJSON?.message || 'Server error.').removeClass('d-none'))
     .always(() => $('#save').prop('disabled', false));
 });
+$('#csv').on('click', () => {
+  const cell = v => { v = String(v); if (/^[=+\-@]/.test(v)) v = "'" + v; return `"${v.replace(/"/g, '""')}"`; };
+  const rows = table.rows({ search: 'applied', order: 'applied' }).data().toArray();
+  const csv = [labels, ...rows.map(r => fields.map(f => r[f]))].map(r => r.map(cell).join(',')).join('\r\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv' })); a.download = 'cars.csv'; a.click();
+});
+let pageLength;
+window.onbeforeprint = () => { pageLength = table.page.len(); table.page.len(-1).draw(); $('.dataTables_length, .dataTables_filter, .dataTables_info, .dataTables_paginate').addClass('d-print-none'); };
+window.onafterprint = () => table.page.len(pageLength).draw();
+$('#print').on('click', () => window.print());
 </script>
 </body></html>

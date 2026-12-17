@@ -12,6 +12,6 @@ function db(): PDO {
       return $pdo = new PDO($dsn, urldecode($u['user']), urldecode($u['pass']), $opt);
     }
     // MySQL, used with XAMPP
-    return $pdo = new PDO('mysql:host=127.0.0.1;dbname=car_rental;charset=utf8mb4', 'root', '', $opt);
+    return $pdo = new PDO('mysql:host=' . (getenv('DB_HOST') ?: '127.0.0.1') . ';dbname=' . (getenv('DB_NAME') ?: 'car_rental') . ';charset=utf8mb4', getenv('DB_USER') ?: 'root', getenv('DB_PASS') ?: '', $opt);
   } catch (PDOException $e) { error_log($e->getMessage()); http_response_code(500); exit('Database connection failed.'); }
 }
