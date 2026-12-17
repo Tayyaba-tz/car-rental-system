@@ -5,7 +5,7 @@ Admin CRUD app for car rentals, with deposit tracking and damage checklists.
 
 **Requirements:** XAMPP (PHP 8.0+); for hosting, Vercel and Neon accounts.
 
-**Car images:** add `car1.jpg` to `car4.jpg` in `images/`. To use other names, edit the `cars` table.
+**Car images:** add `car1.webp` to `car4.webp` in `images/`. Car names and rates on the landing page are in `index.html`; the dashboard list comes from the `cars` table.
 
 ## Run with XAMPP (MySQL)
 1. Copy the folder into `htdocs` and start Apache and MySQL.
@@ -18,7 +18,7 @@ Admin CRUD app for car rentals, with deposit tracking and damage checklists.
 3. Push the folder, including images, to GitHub and import it in Vercel (preset: Other).
 4. Add the environment variable `DATABASE_URL` with that string, then deploy.
 
-`api/index.php` routes requests through the community runtime `vercel-php`. Sessions are stored in the database.
+`php/router.php` routes requests through the community runtime `vercel-php`. Sessions are stored in the database.
 
 ## Test login
 Username `admin` (or `admin@example.com`), password `Admin@123`.

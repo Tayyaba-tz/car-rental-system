@@ -1,5 +1,5 @@
 <?php
-require_once __DIR__ . '/../config/database.php';
+require_once __DIR__ . '/database.php';
 
 // Sessions live in MySQL because serverless instances do not share files.
 class DbSession implements SessionHandlerInterface {

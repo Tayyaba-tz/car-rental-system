@@ -1,5 +1,5 @@
 <?php
-require_once __DIR__ . '/includes/auth.php';
+require_once __DIR__ . '/auth.php';
 if (!empty($_SESSION['admin_id'])) { header('Location: dashboard.php'); exit; }
 $error = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -14,7 +14,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
   }
   $error = 'Invalid username or password.';
 }
-$title = 'Admin login'; require __DIR__ . '/includes/header.php';
+$title = 'Admin login'; require __DIR__ . '/header.php';
 ?>
 <main class="container py-5"><div class="row justify-content-center"><div class="col-sm-8 col-md-6 col-lg-4">
   <div class="card shadow-sm"><div class="card-body p-4">

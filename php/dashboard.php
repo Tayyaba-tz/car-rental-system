@@ -1,7 +1,7 @@
 <?php
-require_once __DIR__ . '/includes/auth.php';
+require_once __DIR__ . '/auth.php';
 require_admin();
-$title = 'Dashboard'; require __DIR__ . '/includes/header.php';
+$title = 'Dashboard'; require __DIR__ . '/header.php';
 $labels = ['Rental code','Car','Customer','Phone','Email','Start','Return','Daily rate','Deposit','Deposit status','Deduction','Rental status','Damage checklist','Notes'];
 $types = ['email'=>'email','phone'=>'tel','start_date'=>'date','return_date'=>'date','daily_rate'=>'number','deposit'=>'number','deduction'=>'number'];
 $cars = db()->query('SELECT id, name FROM cars ORDER BY name')->fetchAll(PDO::FETCH_KEY_PAIR);
@@ -43,7 +43,7 @@ function toast(msg, ok) {
 const fail = x => x.status === 401 ? location.href = 'login.php' : toast(x.responseJSON?.message || 'Server error.', false);
 $.fn.dataTable.ext.errMode = () => toast('Could not load rentals.', false);
 const table = $('#table').DataTable({
-  ajax: 'api/fetch_rentals.php', autoWidth: false, order: [],
+  ajax: 'fetch_rentals.php', autoWidth: false, order: [],
   columns: [...fields.map(f => ({ data: f === 'car_id' ? 'car_name' : f, render: text })), { data: 'id', orderable: false, searchable: false,
     render: id => `<button class="btn btn-sm btn-warning edit" data-id="${Number(id)}">Edit</button> <button class="btn btn-sm btn-danger delete" data-id="${Number(id)}">Delete</button>` }]
 });
@@ -62,15 +62,15 @@ function open(title, row = {}) {
 }
 $('#add').on('click', () => open('Add rental'));
 $('#table').on('click', '.edit', function () {
-  $.get('api/get_rental.php', { id: $(this).data('id') }).done(r => open('Edit rental', r)).fail(fail);
+  $.get('get_rental.php', { id: $(this).data('id') }).done(r => open('Edit rental', r)).fail(fail);
 });
 $('#table').on('click', '.delete', function () {
   if (!confirm('Delete this rental? This cannot be undone.')) return;
-  $.post('api/delete_rental.php', { id: $(this).data('id') }).done(r => { toast(r.message, true); table.ajax.reload(null, false); }).fail(fail);
+  $.post('delete_rental.php', { id: $(this).data('id') }).done(r => { toast(r.message, true); table.ajax.reload(null, false); }).fail(fail);
 });
 $('#form').on('submit', function (e) {
   e.preventDefault();
-  const url = this.elements.id.value ? 'api/update_rental.php' : 'api/add_rental.php';
+  const url = this.elements.id.value ? 'update_rental.php' : 'add_rental.php';
   $('#save').prop('disabled', true);
   $.post(url, $(this).serialize())
     .done(r => { modal.hide(); toast(r.message, true); table.ajax.reload(null, false); })
